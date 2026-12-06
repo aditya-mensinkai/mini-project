@@ -13,7 +13,7 @@
 </p>
 <p align="center">
   <img src="https://github.com/aditya-mensinkai/mini-project/actions/workflows/test.yml/badge.svg" alt="Tests"/>
-  <img src="https://github.com/aditya-mensinkai/mini-project/actions/workflows/ci-quality.yml/badge.svg" alt="CI Quality"/>
+  <img src="https://github.com/aditya-mensinkai/mini-project/actions/workflows/api.yml/badge.svg" alt="API CI"/>
   <img src="https://img.shields.io/github/v/release/aditya-mensinkai/mini-project?style=flat-square&label=release" alt="Release"/>
   <img src="https://img.shields.io/badge/Python-3.10%2B-blue?style=flat-square&logo=python"/>
   <img src="https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c?style=flat-square&logo=pytorch"/>
@@ -145,6 +145,90 @@ cd c_ext && pip install -e .
 ```
 
 Auto-detected at runtime. Falls back to Python CoG without it.
+
+---
+
+## Backend API
+
+A FastAPI backend exposes the pipeline over HTTP/WebSocket (Phase 3). See `api/` for the full source.
+
+### Quick Start
+
+```bash
+pip install -r requirements-api.txt
+
+# From repo root
+make api          # uvicorn on http://localhost:8000
+make api-test     # pytest tests/api/
+make api-lint     # flake8
+```
+
+### Endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/` | GET | App info |
+| `/api/health` | GET | Status, uptime, versions, centroid backend |
+| `/api/config` | GET/PUT | Full config; whitelisted updates |
+| `/api/simulate` | POST | Generate SH-WFS source frames |
+| `/api/reconstruct` | POST | SVD / MMSE / CNN reconstruction |
+| `/api/estimate` | POST | r₀, τ₀, per-mode τ₀, PSD estimation |
+| `/api/actuators` | POST | DM actuator commands in µm |
+| `/api/latency` | GET | Three-path latency benchmark |
+| `/api/benchmark` | GET | Read results/*.csv summaries |
+| `/api/closed-loop/run` | POST | Run closed-loop comparison (integrator/LQG) |
+| `/api/closed-loop/run/{run_id}` | GET | Get cached closed-loop run result |
+| `/api/ws/closed-loop` | WS | Playback streaming of a closed-loop run |
+| `/api/jobs` | GET | List benchmark jobs |
+| `/api/jobs/{id}` | GET | Job status / progress / log tail |
+| `/api/criteria` | GET | Machine-verifiable checklist (Phase 4d) |
+| `/api/about` | GET | Project provenance / original project |
+
+### Example session
+
+```bash
+# 1. Health
+curl -s http://localhost:8000/api/health | python3 -m json.tool
+
+# 2. Simulate -> capture sim_id
+SIM_ID=$(curl -s -X POST http://localhost:8000/api/simulate \
+  -H "Content-Type: application/json" \
+  -d '{"seed": 42, "n_frames": 40}' | python3 -c "import sys,json;print(json.load(sys.stdin)['sim_id'])")
+
+# 3. Reconstruct (SVD)
+curl -s -X POST http://localhost:8000/api/reconstruct \
+  -H "Content-Type: application/json" \
+  -d "{\"source_id\": \"$SIM_ID\", \"frame_index\": 0, \"method\": \"svd\"}" | python3 -m json.tool
+
+# 4. Closed-loop run + playback URL
+curl -s -X POST http://localhost:8000/api/closed-loop/run \
+  -H "Content-Type: application/json" \
+  -d '{"seed": 7, "n_frames": 50, "controllers": ["integrator", "lqg"]}' | python3 -m json.tool
+
+# 5. Latency benchmark
+curl -s "http://localhost:8000/api/latency?n_runs=20&warmup_runs=2" | python3 -m json.tool
+```
+
+### Docker
+
+```bash
+docker compose up        # API on port 8000
+docker compose down
+```
+
+`models/`, `results/`, and `data/` are mounted volumes — model checkpoints and generated outputs persist outside the container.
+
+### Dockerfile
+
+Multi-stage: builds the optional C centroiding extension in a builder stage, then runs the API in a slim Python 3.11 image. Falls back to Python centroiding if the C extension is unavailable.
+
+### Docs
+
+- `docs/DEMO_SCRIPT.md` — 3-minute judge walkthrough with curl examples.
+- `docs/api_examples.http` — HTTP-client (VS Code / curl) examples for every endpoint.
+- `docs/KNOWN_LIMITATIONS.md` — known architecture, performance, physics, and ops limits.
+- `docs/openapi.json` — exported OpenAPI spec (`make openapi`).
+
 
 ---
 
@@ -419,6 +503,19 @@ where $\sigma_\phi^2 = \langle \phi_{\text{residual}}^2 \rangle$ is residual wav
 | Synthetic test data | Physically correct BMP generator | `sim/generate_bmp_frames.py` |
 
 ---
+
+## Criteria verification (Phase 4d)
+
+`GET /api/criteria` machine-verifies all 9 README evaluation criteria:
+phase maps, r₀, τ₀, actuator maps in µm, inter-actuator coupling, Fried
+geometry, algorithm speed < 10 ms, real BMP ingestion, and synthetic test data.
+Results are cached for 60 s; a failing check returns `status:"error"` plus a
+message rather than HTTP 500.
+
+One caveat: **real BMP ingestion** reports `status:"error"` when
+`data/synthetic_bmp/` is absent (no ISRO frames have been provided yet), which
+is the honest machine-verifiable result — it cannot `pass` until actual BMP
+frames exist. Data provenance remains: synthetic BMPs only; no ISRO data used yet.
 
 ## Attribution
 

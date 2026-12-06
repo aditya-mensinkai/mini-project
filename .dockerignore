@@ -1,0 +1,38 @@
+# Git
+.git
+.github
+
+# Large / generated data (mounted as volumes at runtime)
+data/
+models/
+results/
+
+# Python caches and artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.so
+build/
+dist/
+.eggs/
+
+# Virtualenvs
+.venv/
+venv/
+
+# Node (frontend is built in its own image)
+node_modules/
+web/node_modules/
+web/dist/
+web/.vite/
+
+# Notebook outputs (not needed for the API)
+notebooks/**/*.ipynb_checkpoints
+notebooks/**/*.html
+notebooks/**/*.png
+
+# Misc
+.DS_Store
+*.log
+.pytest_cache/
+.coverage

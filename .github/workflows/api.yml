@@ -1,0 +1,94 @@
+name: API
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-api.txt
+          pip install pytest pytest-asyncio websockets httpx
+
+      - name: Build C extension
+        run: |
+          pip install ./c_ext
+          python -c "import centroid_cog; print('C extension import OK')"
+
+      - name: Run API tests (excluding slow perf tests)
+        run: |
+          pytest tests -m "not perf" --tb=short
+
+      - name: Build Docker image
+        run: |
+          docker build -t shwfs-ao-pipeline-api:latest .
+
+      - name: Start API container
+        run: |
+          docker run -d --name api-smoke \
+            -p 8000:8000 \
+            -v "$(pwd)/models:/app/models:ro" \
+            -v "$(pwd)/results:/app/results" \
+            -v "$(pwd)/data:/app/data:ro" \
+            -e DEVICE=cpu \
+            -e LOG_LEVEL=INFO \
+            shwfs-ao-pipeline-api:latest
+
+      - name: Wait for API to be ready
+        run: |
+          for i in $(seq 1 30); do
+            if python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)" 2>/dev/null; then
+              echo "API is ready";
+              exit 0;
+            fi
+            echo "waiting for API ($i/30)...";
+            sleep 2;
+          done
+          echo "API did not become ready";
+          docker logs api-smoke | tail -50;
+          exit 1
+
+      - name: Run smoke API test
+        run: |
+          BASE_URL=http://localhost:8000 EXPECT_C_EXT=1 python scripts/smoke_api.py
+
+      - name: Export OpenAPI spec
+        run: |
+          python -c "
+import json
+from fastapi.testclient import TestClient
+from api.main import create_app
+app = create_app()
+with TestClient(app) as client:
+    spec = client.get('/openapi.json').json()
+import os
+os.makedirs('docs', exist_ok=True)
+with open('docs/openapi.json', 'w') as f:
+    json.dump(spec, f, indent=2)
+print('Wrote docs/openapi.json')
+          "
+
+      - name: Upload OpenAPI spec artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: openapi-spec
+          path: docs/openapi.json
+
+      - name: Stop container
+        if: always()
+        run: |
+          docker stop api-smoke || true
+          docker rm api-smoke || true

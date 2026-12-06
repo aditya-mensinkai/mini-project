@@ -1,0 +1,1133 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "shwfs-ao-pipeline API",
+    "description": "Backend for BAH2026 Adaptive Optics Pipeline",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health",
+        "description": "Health check endpoint. Returns:\n- status: \"ok\" or \"degraded\"\n- uptime: seconds since startup\n- versions: Python, NumPy, PyTorch, Pydantic\n- centroid_backend: \"c_ext\" or \"python\"\n- models_loaded: dict of model availability\n- checkpoint_shas: sha256 prefixes of model checkpoints\n- git_commit: current git HEAD",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Health Api Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/config": {
+      "get": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Get Config",
+        "description": "Get the current validated configuration.\n\nReturns the full config.yaml as a dict.",
+        "operationId": "get_config_api_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Config Api Config Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Update Config",
+        "description": "Update configuration with whitelisted keys.\n\nAccepts a partial update dict. Only safe keys are updated.\nReturns the changed keys and their old/new values.\n\nWhitelisted keys:\n- r0_m, L0_m, n_layers, layer_altitudes_m, layer_cn2_weights, layer_wind_speeds_ms, layer_wind_directions_deg\n- photon_noise, readout_noise_e, flux_photons_per_frame\n- loop_gain, n_frames, control_method\n\nExample:\n    PUT /api/config\n    {\"updates\": {\"r0_m\": 0.2, \"control_method\": \"lqg\"}}",
+        "operationId": "update_config_api_config_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Update Config Api Config Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/simulate": {
+      "post": {
+        "tags": [
+          "simulate"
+        ],
+        "summary": "Simulate",
+        "description": "Generate a synthetic simulation with the specified parameters.\n\nParameters:\n- seed: Random seed for reproducibility\n- n_frames: Number of frames to generate\n- r0_override: Optionally override the config r0_m\n\nReturns sim_id and metadata. Slopes and ground truth are cached to\nresults/api_cache/<sim_id>.npz for all subsequent calls.",
+        "operationId": "simulate_api_simulate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/frames/{source_id}/{frame_index}": {
+      "get": {
+        "tags": [
+          "simulate"
+        ],
+        "summary": "Get Frame",
+        "description": "Get a single frame by source and index.\n\nReturns frame metadata (shape, source_id, index).\nFor PNG rendering of the frame, use the web frontend.",
+        "operationId": "get_frame_api_frames__source_id___frame_index__get",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "frame_index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Frame Index"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Frame Api Frames  Source Id   Frame Index  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reconstruct": {
+      "post": {
+        "tags": [
+          "reconstruct"
+        ],
+        "summary": "Reconstruct",
+        "description": "Reconstruct wavefront from slopes using specified method(s).\n\nReturns Zernike coefficients, downsampled phase map, RMS WFE (piston-excluded, nm),\nStrehl (Mar\u00e9chal), latency_ms, and data_source.\n\nIf method=\"all\", returns results for all available methods.",
+        "operationId": "reconstruct_api_reconstruct_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconstructRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Reconstruct Api Reconstruct Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/estimate": {
+      "post": {
+        "tags": [
+          "estimate"
+        ],
+        "summary": "Estimate",
+        "description": "Estimate turbulence parameters (r0, tau0, wind speed) from Zernike time series.\n\nInternally reconstructs slopes -> Zernike series using the specified method,\nthen estimates r0 from variance, tau0 from PSD fit, and wind speed from\ncross-correlation.\n\nReturns: r0_m, tau0_s, tau0_direct_s, wind_speed_ms, greenwood_freq_hz,\nper_mode_tau0_s, PSD curve, and data_source.",
+        "operationId": "estimate_api_estimate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstimateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Estimate Api Estimate Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/actuators": {
+      "post": {
+        "tags": [
+          "actuators"
+        ],
+        "summary": "Actuators",
+        "description": "Generate DM actuator commands from reconstructed wavefront.\n\nReturns commands in micrometres, actuator positions, clipped flags,\nstroke limit, coupling, and data source.",
+        "operationId": "actuators_api_actuators_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActuatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Actuators Api Actuators Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/latency": {
+      "get": {
+        "tags": [
+          "latency"
+        ],
+        "summary": "Latency",
+        "description": "Measure end-to-end latency for pipeline compute paths.\n\nReturns per-stage timing (mean, p50, p95, p99, max) for:\n- C centroid + SVD reconstruction\n- Python centroid + SVD reconstruction\n- C centroid + CNN reconstruction (if available)\n\nTiming is serialized with a global lock. If another compute operation\nis running, sets contended:true in the response.",
+        "operationId": "latency_api_latency_get",
+        "parameters": [
+          {
+            "name": "n_runs",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000,
+              "minimum": 1,
+              "default": 200,
+              "title": "N Runs"
+            }
+          },
+          {
+            "name": "warmup_runs",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 0,
+              "default": 10,
+              "title": "Warmup Runs"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Latency Api Latency Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/benchmark": {
+      "get": {
+        "tags": [
+          "benchmark"
+        ],
+        "summary": "Benchmark",
+        "description": "Read existing benchmark results from results/*.csv files.\n\nReturns raw CSV data, computed summaries, file metadata, git commit,\nand possibly_stale warnings if result files are older than config/models.",
+        "operationId": "benchmark_api_benchmark_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Benchmark Api Benchmark Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "List Runs",
+        "description": "List run records, newest first.",
+        "operationId": "list_runs_api_runs_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by run type",
+              "title": "Type"
+            },
+            "description": "Filter by run type"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Runs Api Runs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Run",
+        "description": "Get a single run record by id.",
+        "operationId": "get_run_api_runs__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Run Api Runs  Run Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Delete Run",
+        "description": "Delete a run record. The artifact file is deleted only if its resolved path\nis inside results/api_cache. Never deletes preset, benchmark, or upload files\nstill referenced by other runs.",
+        "operationId": "delete_run_api_runs__run_id__delete",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/benchmark/run": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Benchmark Run",
+        "description": "Run `make eval` as a subprocess on a TEMP copy of config.yaml where\npaths.results_dir = results/api_runs/<job_id>/.\n\nNEVER writes into the headline results/ directory by default, because\noverwriting it during judging would change the numbers on screen.",
+        "operationId": "benchmark_run_api_benchmark_run_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Benchmark Run Api Benchmark Run Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/promote": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Promote Job",
+        "description": "Promote a finished benchmark job's results into the headline results/ dir.\n\nBody: { confirm: \"OVERWRITE_RESULTS\" }\nWithout the confirm string -> 422.\nFirst copies current results/ files to results/_backup_<timestamp>/,\nthen copies the new ones.",
+        "operationId": "promote_job_api_jobs__job_id__promote_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Promote Job Api Jobs  Job Id  Promote Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "List Jobs",
+        "description": "List all jobs.",
+        "operationId": "list_jobs_api_jobs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response List Jobs Api Jobs Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Get Job",
+        "description": "Get a single job: status, progress, log_tail, result_link.",
+        "operationId": "get_job_api_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Job Api Jobs  Job Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/cancel": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Cancel Job",
+        "description": "Request cancellation of a running job (terminate subprocess tree).",
+        "operationId": "cancel_job_api_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Cancel Job Api Jobs  Job Id  Cancel Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/about": {
+      "get": {
+        "tags": [
+          "about"
+        ],
+        "summary": "About",
+        "description": "Return project, maintainer, license, citations, and contributions info.",
+        "operationId": "about_api_about_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response About Api About Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/criteria": {
+      "get": {
+        "tags": [
+          "criteria"
+        ],
+        "summary": "Get Criteria",
+        "description": "Evaluate all README criteria and return results.",
+        "operationId": "get_criteria_api_criteria_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Criteria Api Criteria Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/closed-loop/run": {
+      "post": {
+        "tags": [
+          "closed-loop"
+        ],
+        "summary": "Closed Loop Run",
+        "description": "Run a closed-loop comparison on a freshly generated seeded atmosphere.\n\nBody (all optional):\n  seed: int            - random seed (default 7)\n  n_frames: int        - number of frames (default 200)\n  controllers: list    - subset of [integrator, lqg, lqg_predictive]\n\nReturns run_id plus per-controller strehl[] and rms_wfe_nm[] time series\n(downsampled residuals). The full series are cached for WS playback.",
+        "operationId": "closed_loop_run_api_closed_loop_run_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Closed Loop Run Api Closed Loop Run Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/closed-loop/run/{run_id}": {
+      "get": {
+        "tags": [
+          "closed-loop"
+        ],
+        "summary": "Closed Loop Get",
+        "description": "Get a closed-loop run result by id (playback cache).",
+        "operationId": "closed_loop_get_api_closed_loop_run__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Closed Loop Get Api Closed Loop Run  Run Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "summary": "Root",
+        "operationId": "root__get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ActuatorRequest": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "frame_index": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Frame Index"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method",
+            "description": "svd | mmse | cnn",
+            "default": "svd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "frame_index"
+        ],
+        "title": "ActuatorRequest",
+        "description": "Request for actuator command generation."
+      },
+      "ConfigUpdateRequest": {
+        "properties": {
+          "updates": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Updates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "updates"
+        ],
+        "title": "ConfigUpdateRequest",
+        "description": "Request body for PUT /api/config."
+      },
+      "EstimateRequest": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "frame_start": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Frame Start",
+            "description": "Start frame index"
+          },
+          "frame_end": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Frame End",
+            "description": "End frame index (inclusive)"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method",
+            "description": "svd | mmse | cnn",
+            "default": "svd"
+          },
+          "dt_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dt S",
+            "description": "Frame rate (required for uploads, optional for sims)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "frame_start",
+          "frame_end"
+        ],
+        "title": "EstimateRequest",
+        "description": "Request for turbulence parameter estimation."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ReconstructRequest": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id",
+            "description": "sim_id or upload_id"
+          },
+          "frame_index": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Frame Index",
+            "description": "Frame index (0-based)"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method",
+            "description": "svd | mmse | cnn | all",
+            "default": "svd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "frame_index"
+        ],
+        "title": "ReconstructRequest",
+        "description": "Request for wavefront reconstruction."
+      },
+      "SimulateRequest": {
+        "properties": {
+          "seed": {
+            "type": "integer",
+            "title": "Seed",
+            "description": "Random seed for reproducibility",
+            "default": 42
+          },
+          "n_frames": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 10.0,
+            "title": "N Frames",
+            "description": "Number of frames to generate",
+            "default": 100
+          },
+          "r0_override": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.01
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R0 Override",
+            "description": "Override r0_m for this simulation"
+          }
+        },
+        "type": "object",
+        "title": "SimulateRequest",
+        "description": "Request to generate synthetic simulation."
+      },
+      "SimulateResponse": {
+        "properties": {
+          "sim_id": {
+            "type": "string",
+            "title": "Sim Id"
+          },
+          "n_frames": {
+            "type": "integer",
+            "title": "N Frames"
+          },
+          "n_subapertures": {
+            "type": "integer",
+            "title": "N Subapertures"
+          },
+          "n_zernike": {
+            "type": "integer",
+            "title": "N Zernike"
+          },
+          "grid_size": {
+            "type": "integer",
+            "title": "Grid Size"
+          },
+          "r0_m": {
+            "type": "number",
+            "title": "R0 M"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "has_ground_truth": {
+            "type": "boolean",
+            "title": "Has Ground Truth",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "sim_id",
+          "n_frames",
+          "n_subapertures",
+          "n_zernike",
+          "grid_size",
+          "r0_m",
+          "seed"
+        ],
+        "title": "SimulateResponse",
+        "description": "Response from simulation generation."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

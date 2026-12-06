@@ -1,0 +1,18 @@
+# Locked API requirements (pip freeze, 2026-12-06)
+fastapi==0.109.0
+httpx==0.26.0
+numpy==2.4.6
+pydantic==2.13.4
+pydantic-core==2.46.4
+pydantic-settings==2.2.1
+pytest==7.4.4
+pytest-asyncio==0.23.2
+python-multipart==0.0.6
+PyYAML==6.0.4
+scikit-image==0.26.0
+scikit-learn==1.9.1
+scipy==1.17.1
+torch==2.15.0
+torchvision==0.29.2
+uvicorn==0.27.0
+websockets==13.0.1

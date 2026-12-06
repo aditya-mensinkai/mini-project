@@ -1,0 +1,81 @@
+### Health check
+GET http://localhost:8000/api/health
+Accept: application/json
+
+### Simulate (generate synthetic SH-WFS source)
+POST http://localhost:8000/api/simulate
+Content-Type: application/json
+
+{
+  "seed": 42,
+  "n_frames": 40
+}
+
+### Reconstruct — SVD (single method)
+POST http://localhost:8000/api/reconstruct
+Content-Type: application/json
+
+{
+  "source_id": "{{sim_id}}",
+  "frame_index": 0,
+  "method": "svd"
+}
+
+### Reconstruct — all methods (svd, mmse, cnn)
+POST http://localhost:8000/api/reconstruct
+Content-Type: application/json
+
+{
+  "source_id": "{{sim_id}}",
+  "frame_index": 0,
+  "method": "all"
+}
+
+### Estimate turbulence (r0, tau0)
+POST http://localhost:8000/api/estimate
+Content-Type: application/json
+
+{
+  "source_id": "{{sim_id}}",
+  "frame_start": 0,
+  "frame_end": 19,
+  "method": "svd"
+}
+
+### Actuator commands (µm)
+POST http://localhost:8000/api/actuators
+Content-Type: application/json
+
+{
+  "source_id": "{{sim_id}}",
+  "frame_index": 0,
+  "method": "svd"
+}
+
+### Closed-loop run
+POST http://localhost:8000/api/closed-loop/run
+Content-Type: application/json
+
+{
+  "seed": 7,
+  "n_frames": 50,
+  "controllers": ["integrator", "lqg", "lqg_predictive"]
+}
+
+### Get closed-loop run result
+GET http://localhost:8000/api/closed-loop/run/{{run_id}}
+
+### Latency benchmark
+GET http://localhost:8000/api/latency?n_runs=20&warmup_runs=2
+
+### Benchmark summaries
+GET http://localhost:8000/api/benchmark
+
+### Run store
+GET http://localhost:8000/api/runs
+
+### Criteria checklist (Phase 4d)
+GET http://localhost:8000/api/criteria
+
+### About / provenance
+GET http://localhost:8000/api/about
