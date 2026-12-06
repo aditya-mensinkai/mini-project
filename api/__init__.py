@@ -1,0 +1,1 @@
+"""FastAPI backend for the BAH2026 AO pipeline (judge-facing web UI)."""

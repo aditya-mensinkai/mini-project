@@ -148,6 +148,168 @@ Auto-detected at runtime. Falls back to Python CoG without it.
 
 ---
 
+## Running the UI
+
+A dark "mission-control" web frontend that drives the real pipeline. **No physics is
+re-implemented on the web side** — the React app calls the FastAPI backend, which calls the
+same Python modules that produced `results/`. The browser is a viewport onto the real engine.
+
+```
+┌─────────────────┐     /api/*      ┌──────────────────┐   in-process   ┌──────────────────┐
+│  Frontend        │  ──proxy────▶  │  FastAPI backend │  ───────────▶  │  Pipeline engine  │
+│  React + Vite    │   (:5173)      │  (:8000)         │  (same Python) │  sim / recon / DM │
+│  localhost:5173  │                │  api.main:app    │                │  results/         │
+└─────────────────┘                └──────────────────┘                └──────────────────┘
+```
+
+### Prerequisites
+
+| Tool | Version used | Notes |
+|------|--------------|-------|
+| Python | **3.11** (3.10+ works) | test suite + `.venv` verified on 3.11.5 |
+| Node.js | **18+** (verified on 25.x) | Vite 5 dev server |
+| npm | 9+ (verified on 11.x) | ships with Node |
+
+### 1 · Backend setup (one time)
+
+From the repo root:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate                 # Windows: .venv\Scripts\activate
+pip install -r requirements.txt -r requirements-api.txt
+```
+
+`requirements-api.txt` is **additive** — it only adds `fastapi`, `uvicorn[standard]`, and
+`python-multipart` on top of the core scientific stack (`requirements.txt`).
+
+### 2 · Frontend setup (one time)
+
+```bash
+cd frontend
+npm install
+cd ..
+```
+
+### 3 · Run everything — one command
+
+```bash
+make ui
+```
+
+`make ui` runs `scripts/dev.sh`, which starts the API on **:8000** and the Vite dev server on
+**:5173** and prints both URLs. **Ctrl-C stops both.**
+
+Then open **http://localhost:5173**.
+
+---
+
+### Running backend and frontend separately
+
+Useful when you want the API hot-reloading or the frontend isolated.
+
+**Terminal 1 — backend only:**
+
+```bash
+make ui-api
+# == .venv/bin/python -m uvicorn api.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+- API root:  http://127.0.0.1:8000
+- Swagger UI: http://127.0.0.1:8000/docs
+- Health check: `curl -s http://127.0.0.1:8000/api/health`
+
+**Terminal 2 — frontend only:**
+
+```bash
+cd frontend && npm run dev
+```
+
+- App: http://localhost:5173
+- The dev server **proxies `/api/*` → `http://127.0.0.1:8000`** (see `frontend/vite.config.ts`),
+  so no CORS setup is needed in dev.
+
+> The backend must be running for live data. If it is **not**, the UI shows a **DEMO** badge and
+> renders client-side sample data, so a presentation never breaks. Start the API to switch back
+> to live mode.
+
+---
+
+### Frontend production build (optional)
+
+```bash
+cd frontend
+npm run build        # tsc --noEmit && vite build  →  frontend/dist/
+npm run preview      # serves the built bundle locally
+```
+
+The API proxy above is a **dev-server** feature. For a static deploy, serve `frontend/dist/`
+behind a reverse proxy that forwards `/api` to the backend (or point the client at the backend's
+base URL).
+
+---
+
+### Ports
+
+| Service | URL | Started by |
+|---------|-----|------------|
+| FastAPI backend | http://127.0.0.1:8000 | `make ui`, `make ui-api` |
+| Vite dev server | http://localhost:5173 | `make ui`, `npm run dev` |
+| OpenAPI docs | http://127.0.0.1:8000/docs | backend |
+| Production preview | http://localhost:4173 | `npm run preview` |
+
+---
+
+### Features
+
+- **Pages:** Overview (hero + animated pipeline diagram) · Live Closed-Loop Dashboard ·
+  Reconstruction Benchmark · Controller Comparison · Speed/Latency · Turbulence Profiling ·
+  Real Data Ingestion · Theory · About.
+- **Graceful fallback:** if the API is down, the UI flips to a **DEMO** badge and renders bundled
+  sample data, so a live demo never breaks.
+- **Presentation mode:** press **F** (hides chrome, enlarges charts). Press **T** to toggle
+  light/dark.
+
+### API endpoints
+
+FastAPI (OpenAPI docs at `http://127.0.0.1:8000/docs`):
+`/api/health` · `/api/config` · `/api/simulate` · `/api/frames/{id}/{i}` · `/api/reconstruct` ·
+`/api/actuators` · `/api/estimate` · `/api/closed-loop/run` · `/api/slodar` ·
+`/api/benchmark` · `/api/latency` · `/api/real/sample` · `/api/real/process` · `/api/about` · `/api/criteria`.
+
+---
+
+### Troubleshooting
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| `make ui` starts but frontend shows **DEMO** | backend not up yet / crashed | check Terminal 1 output; `curl http://127.0.0.1:8000/api/health` |
+| `Address already in use` on :8000 | another process (e.g. a stale Docker container) holds the port | `lsof -i :8000` and stop that process, or run the API on another port and update the Vite proxy |
+| `Address already in use` on :5173 | a previous `npm run dev` is still running | `lsof -ti :5173 \| xargs kill` |
+| `python: command not found` / wrong interpreter | venv not active | `source .venv/bin/activate`, or use `make ui-api` (pins `.venv/bin/python`) |
+| Blank page / `/api` 404s in the browser console | opened the frontend without the proxy (e.g. static file server) | use `npm run dev`, or add a reverse proxy for `/api` |
+| CNN / temporal results unavailable | model checkpoints missing (`models/` is git-ignored) | run `make sim && make train`, or the UI falls back to classical methods |
+
+### Verify the stack
+
+```bash
+# backend up + real data
+curl -s http://127.0.0.1:8000/api/health
+
+# end-to-end through the Vite proxy
+curl -s http://localhost:5173/api/health
+
+# backend test suite (includes tests/api/test_smoke.py)
+make test
+```
+
+> _Screenshots / GIF placeholders:_
+
+![Landing](results/dashboard_full.png)
+![Reconstruction](results/panel_residual_phase.png)
+
+---
+
 ## System Parameters
 
 | Parameter | Value |

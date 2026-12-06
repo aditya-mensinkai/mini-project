@@ -47,6 +47,17 @@ models/*.pkl
 
 # --- Results / outputs ---
 !results/.gitkeep
+results/api_cache/
+results/api_runs/
+results/runs.db
+results/runs.db-shm
+results/runs.db-wal
+
+# --- Frontend (Vite / React) ---
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
 
 # --- C extension build artefacts ---
 c_ext/build/
