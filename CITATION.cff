@@ -3,7 +3,9 @@ title: shwfs-ao-pipeline
 message: "If you use this software, please cite it."
 authors:
   - name: sciencebanda09
-repository-code: https://github.com/sciencebanda09/shwfs-ao-pipeline
+  - family-names: Mensinkai
+    given-names: Aditya
+repository-code: https://github.com/aditya-mensinkai/mini-project
 version: 1.0.0
 date-released: 2026-06-17
 keywords:

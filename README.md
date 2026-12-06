@@ -8,9 +8,13 @@
   Bharatiya Antariksh Hackathon 2026 · Challenge #9
 </p>
 <p align="center">
-  <img src="https://github.com/sciencebanda09/shwfs-ao-pipeline/actions/workflows/test.yml/badge.svg" alt="Tests"/>
-  <img src="https://github.com/sciencebanda09/shwfs-ao-pipeline/actions/workflows/ci-quality.yml/badge.svg" alt="CI Quality"/>
-  <img src="https://img.shields.io/github/v/release/sciencebanda09/shwfs-ao-pipeline?style=flat-square&label=release" alt="Release"/>
+  Based on <a href="https://github.com/sciencebanda09/shwfs-ao-pipeline">shwfs-ao-pipeline</a> by Shashank Dev (MIT).<br/>
+  Extended and maintained by Aditya Mensinkai.
+</p>
+<p align="center">
+  <img src="https://github.com/aditya-mensinkai/mini-project/actions/workflows/test.yml/badge.svg" alt="Tests"/>
+  <img src="https://github.com/aditya-mensinkai/mini-project/actions/workflows/ci-quality.yml/badge.svg" alt="CI Quality"/>
+  <img src="https://img.shields.io/github/v/release/aditya-mensinkai/mini-project?style=flat-square&label=release" alt="Release"/>
   <img src="https://img.shields.io/badge/Python-3.10%2B-blue?style=flat-square&logo=python"/>
   <img src="https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c?style=flat-square&logo=pytorch"/>
   <img src="https://img.shields.io/badge/CNN_Reconstruction_Strehl-0.9991-brightgreen?style=flat-square"/>
@@ -413,6 +417,16 @@ where $\sigma_\phi^2 = \langle \phi_{\text{residual}}^2 \rangle$ is residual wav
 | Algorithm speed < 10 ms | C CoG + precomputed SVD matmul | `c_ext/centroid_cog.c` |
 | Real BMP ingestion | RealSHWFSLoader | `data/load_real_frames.py` |
 | Synthetic test data | Physically correct BMP generator | `sim/generate_bmp_frames.py` |
+
+---
+
+## Attribution
+
+This project is a fork of [shwfs-ao-pipeline](https://github.com/sciencebanda09/shwfs-ao-pipeline)
+by Shashank Dev, released under the MIT License. The original copyright notice is retained in
+[`LICENSE`](LICENSE). Changes in this fork are maintained by Aditya Mensinkai.
+
+If you use this software, please cite both the original project and this fork (see [`CITATION.cff`](CITATION.cff)).
 
 ---
 
