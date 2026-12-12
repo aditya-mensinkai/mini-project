@@ -6,14 +6,13 @@ import { api, type ClosedLoop } from "../lib/api";
 import { demoClosedLoop } from "../lib/demo";
 import { useUI } from "../state/ui";
 
-type Controller = "open" | "integrator" | "lqg" | "lqg_predictive";
+type Controller = "open" | "integrator" | "lqg_predictive";
 
 export function Dashboard() {
   const { setDemo } = useUI();
   const [r0, setR0] = useState(0.15);
   const [wind, setWind] = useState(8);
   const [nFrames, setNFrames] = useState(60);
-  const [flux, setFlux] = useState(1000);
   const [method, setMethod] = useState("svd");
   const [controller, setController] = useState<Controller>("integrator");
   const [gain, setGain] = useState(0.5);
@@ -23,24 +22,30 @@ export function Dashboard() {
   const [k, setK] = useState(0);
   const [view3d, setView3d] = useState(false);
   const timer = useRef<number | null>(null);
+  const reqId = useRef(0);   // ignore out-of-order responses
+  const hasRun = useRef(false);
 
   async function run() {
+    const id = ++reqId.current;
+    hasRun.current = true;
     setLoading(true);
     try {
       const res = await api.closedLoop({
         r0_m: r0, wind_speed_ms: wind, n_frames: nFrames, gain, seed: 7,
-        predictive: controller === "lqg_predictive",
+        controller, method,
       });
+      if (id !== reqId.current) return;
       setResult(res); setK(0); setPlaying(true); setDemo(false);
     } catch {
-      const res = demoClosedLoop(nFrames);
+      if (id !== reqId.current) return;
+      const res = demoClosedLoop(nFrames, { r0, wind, controller });
       setResult(res); setK(0); setPlaying(true); setDemo(true);
     } finally {
-      setLoading(false);
+      if (id === reqId.current) setLoading(false);
     }
   }
 
-  // playback loop
+  // Playback of the precomputed frame sequence.
   useEffect(() => {
     if (!playing || !result) return;
     timer.current = window.setInterval(() => {
@@ -49,8 +54,14 @@ export function Dashboard() {
     return () => { if (timer.current) window.clearInterval(timer.current); };
   }, [playing, result]);
 
-  useEffect(() => { run(); /* initial auto-run */ // eslint-disable-next-line
-  }, []);
+  // Re-apply (debounced) when a control changes — but only after the first run,
+  // so nothing executes until the user presses Run.
+  useEffect(() => {
+    if (!hasRun.current) return;
+    const id = window.setTimeout(run, 300);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r0, wind, nFrames, gain, method, controller]);
 
   const frame = result?.frames[k];
   const mean = result?.mean_strehl_closed ?? 0;
@@ -79,34 +90,32 @@ export function Dashboard() {
             <Slider label="r₀ (Fried)" value={r0} min={0.05} max={0.5} step={0.01} suffix=" m" onChange={setR0} />
             <Slider label="Wind speed" value={wind} min={0} max={40} step={1} suffix=" m/s" onChange={setWind} />
             <Slider label="Frames" value={nFrames} min={10} max={150} step={5} onChange={setNFrames} />
-            <Slider label="Flux" value={flux} min={100} max={5000} step={100} suffix=" ph" onChange={setFlux} />
             <Field label="Reconstructor">
               <select value={method} onChange={(e) => setMethod(e.target.value)} className={selCls}>
                 <option value="svd">SVD (classical)</option>
                 <option value="mmse">MMSE (Bayesian)</option>
-                <option value="cnn">CNN / UNet</option>
               </select>
             </Field>
             <Field label="Controller">
               <select value={controller} onChange={(e) => setController(e.target.value as Controller)} className={selCls}>
                 <option value="open">Open loop</option>
                 <option value="integrator">Integrator</option>
-                <option value="lqg">LQG</option>
                 <option value="lqg_predictive">LQG + Predictive</option>
               </select>
             </Field>
             <Slider label="Loop gain" value={gain} min={0.1} max={1} step={0.05} onChange={setGain} />
+            <p className="text-[11px] text-slate-500">Changing any control re-runs the loop automatically.</p>
             <div className="flex gap-2 pt-1">
               <button onClick={run} disabled={loading} className="flex-1 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-ink-900 shadow-glow disabled:opacity-50">
                 {loading ? "Running…" : "▶ Run"}
               </button>
-              <button onClick={() => setPlaying((p) => !p)} className="rounded-lg border border-white/15 px-3 py-2 text-sm hover:bg-white/5">
+              <button onClick={() => setPlaying((p) => !p)} disabled={!result} className="rounded-lg border border-white/15 px-3 py-2 text-sm hover:bg-white/5 disabled:opacity-40">
                 {playing ? "❚❚" : "▶"}
               </button>
-              <button onClick={() => { setK(0); setPlaying(false); }} className="rounded-lg border border-white/15 px-3 py-2 text-sm hover:bg-white/5">⟲</button>
+              <button onClick={() => { setK(0); setPlaying(false); }} disabled={!result} className="rounded-lg border border-white/15 px-3 py-2 text-sm hover:bg-white/5 disabled:opacity-40">⟲</button>
             </div>
             <input type="range" min={0} max={(result?.frames.length ?? 1) - 1} value={k}
-              onChange={(e) => setK(+e.target.value)} className="w-full accent-accent" />
+              onChange={(e) => setK(+e.target.value)} disabled={!result} className="w-full accent-accent disabled:opacity-40" />
           </div>
         </Panel>
 
@@ -117,51 +126,56 @@ export function Dashboard() {
               {view3d ? "2D heatmap" : "3D surface"}
             </button>
           }>
-            {loading && <Skeleton h={220} />}
-            {!loading && frame && (view3d
-              ? <Surface data={frame.incoming} />
-              : <Heatmap data={frame.incoming} height={220} unit="phase (rad)" />)}
+            {loading ? <Skeleton h={220} />
+              : frame ? (view3d ? <Surface data={frame.incoming} /> : <Heatmap data={frame.incoming} height={220} unit="phase (rad)" />)
+              : <Empty />}
           </Panel>
 
           <Panel title="② SH-WFS spot pattern" subtitle="10×10 lenslets">
-            {frame && <Heatmap data={frame.spot_image} circular={false} height={220} unit="detector intensity" />}
+            {loading ? <Skeleton h={220} />
+              : frame ? <Heatmap data={frame.spot_image} circular={false} height={220} unit="detector intensity" />
+              : <Empty />}
           </Panel>
 
           <Panel title="③ DM actuator map" subtitle={`stroke in µm (limit ±${result?.stroke_limit_um ?? 5})`}>
-            {frame && result && <ActuatorMap dm={frame.dm_um} x={result.act_x} y={result.act_y} limit={result.stroke_limit_um} />}
+            {loading ? <Skeleton h={220} />
+              : frame && result ? <ActuatorMap dm={frame.dm_um} x={result.act_x} y={result.act_y} limit={result.stroke_limit_um} />
+              : <Empty />}
           </Panel>
 
           <Panel title="④ Residual wavefront (after correction)">
-            {frame && <Heatmap data={frame.residual} cmap="rdbu" symmetric height={220} unit="residual phase (rad)" />}
+            {loading ? <Skeleton h={220} />
+              : frame ? <Heatmap data={frame.residual} cmap="rdbu" symmetric height={220} unit="residual phase (rad)" />
+              : <Empty />}
           </Panel>
         </div>
       </div>
 
       {/* Strehl chart */}
-      <Panel title="Strehl ratio vs time" subtitle="open loop · closed loop · predictive">
-        {result && (
-          <Plot
-            data={[
-              line(result.times, result.strehl_open, "open loop", "#f59e0b"),
-              line(result.times, result.strehl_closed, "closed loop", "#22d3ee"),
-              line(result.times, result.strehl_pred, "predictive", "#a78bfa"),
-            ]}
-            layout={{
-              height: 300,
-              xaxis: { title: "time (ms)" }, yaxis: { title: "Strehl", range: [0, 1.02] },
-              shapes: [{ type: "line", x0: result.times[k], x1: result.times[k], y0: 0, y1: 1.02, line: { color: "#94a3b8", width: 1, dash: "dot" } }],
-            }}
-          />
-        )}
-        <div className="mt-2 flex flex-wrap gap-4 font-mono text-xs text-slate-400">
-          <span>open {result?.mean_strehl_open.toFixed(4)}</span>
-          <span className="text-accent-soft">closed {result?.mean_strehl_closed.toFixed(4)}</span>
-          <span className="text-violet-300">predictive {result?.mean_strehl_pred.toFixed(4)}</span>
-        </div>
-        <p className="mt-2 text-xs text-slate-500">
-          Note: in this zero-lag model the AR(1) predictor tracks but does not beat the integrator —
-          same reason LQG underperforms here (conservative tuning). Reported as-is, not hidden.
-        </p>
+      <Panel title="Strehl ratio vs time" subtitle={`open loop vs closed loop (${ctrlLabel(controller)})`}>
+        {result ? (
+          <>
+            <Plot
+              data={[
+                line(result.times, result.strehl_open, "open loop", "#f59e0b"),
+                line(result.times, result.strehl_closed, ctrlLabel(controller), "#22d3ee"),
+              ]}
+              layout={{
+                height: 300,
+                xaxis: { title: "time (ms)" }, yaxis: { title: "Strehl", range: [0, 1.02] },
+                shapes: [{ type: "line", x0: result.times[k], x1: result.times[k], y0: 0, y1: 1.02, line: { color: "#94a3b8", width: 1, dash: "dot" } }],
+              }}
+            />
+            <div className="mt-2 flex flex-wrap gap-4 font-mono text-xs text-slate-400">
+              <span className="text-amber-400">open {result.mean_strehl_open.toFixed(4)}</span>
+              <span className="text-accent-soft">closed {result.mean_strehl_closed.toFixed(4)}</span>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              The controller picks what "closed" means: the integrator corrects the measured wavefront;
+              predictive targets its AR(1) one-step-ahead estimate; open loop applies no correction.
+            </p>
+          </>
+        ) : <Empty text="Run the loop to plot Strehl vs time" />}
       </Panel>
     </div>
   );
@@ -188,6 +202,15 @@ function Slider({ label, value, min, max, step, suffix = "", onChange }: {
 
 function Skeleton({ h }: { h: number }) {
   return <div className="animate-pulse rounded-lg border border-white/10 bg-white/5" style={{ height: h }} />;
+}
+
+function Empty({ text = "Press ▶ Run to simulate" }: { text?: string }) {
+  return <div className="grid h-[220px] place-items-center rounded-lg border border-dashed border-white/10 text-sm text-slate-500">{text}</div>;
+}
+
+function ctrlLabel(c: Controller): string {
+  return c === "integrator" ? "closed (integrator)"
+    : c === "lqg_predictive" ? "closed (predictive)" : "closed loop";
 }
 
 function line(x: number[], y: number[], name: string, color: string) {

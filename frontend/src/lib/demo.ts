@@ -40,18 +40,28 @@ function spotImage(t: number): number[][] {
   return img;
 }
 
-export function demoClosedLoop(n = 60): ClosedLoop {
+export function demoClosedLoop(
+  n = 60,
+  opts: { r0?: number; wind?: number; controller?: string } = {},
+): ClosedLoop {
+  // Poorer seeing (small r0) and higher wind lower the achievable Strehl.
+  const q = Math.min(1, Math.max(0.35, (opts.r0 ?? 0.15) / 0.25)) *
+            Math.max(0.55, 1 - (opts.wind ?? 8) / 70);
+  const openBase = 0.15 + 0.35 * q;
+  const closedBase = opts.controller === "open" ? openBase : 0.55 + 0.4 * q;
+  const amp = 0.6 + 0.9 * (1 - q);
+  const resFactor = opts.controller === "open" ? 1 : 0.08;
   const times: number[] = [], so: number[] = [], sc: number[] = [], sp: number[] = [];
   const ro: number[] = [], rc: number[] = [];
   const frames: ClosedLoop["frames"] = [];
   for (let k = 0; k < n; k++) {
-    const open = Math.max(0.04, 0.42 + 0.25 * Math.sin(k * 0.6));
-    const closed = Math.min(0.985, 0.86 + 0.12 * Math.sin(k * 0.6 + 0.5));
-    const pred = Math.min(0.99, closed + 0.03 + 0.01 * Math.sin(k));
+    const open = Math.max(0.04, Math.min(0.9, openBase + 0.12 * Math.sin(k * 0.6)));
+    const closed = Math.min(0.99, closedBase + 0.08 * Math.sin(k * 0.6 + 0.5));
+    const pred = opts.controller === "lqg_predictive" ? Math.min(0.995, closed + 0.02) : closed;
     times.push(k); so.push(+open.toFixed(4)); sc.push(+closed.toFixed(4)); sp.push(+pred.toFixed(4));
     ro.push(+(400 * (1 - open)).toFixed(1)); rc.push(+(25 * (1 - closed)).toFixed(2));
-    const inc = phaseField(k * 0.4);
-    const res = inc.map((row, y) => row.map((v, x) => v * 0.08 + 0.02 * Math.sin(x * 0.3 + y * 0.2)));
+    const inc = phaseField(k * 0.4, amp);
+    const res = inc.map((row, y) => row.map((v, x) => v * resFactor + 0.02 * Math.sin(x * 0.3 + y * 0.2)));
     frames.push({
       incoming: round(inc),
       residual: round(res),

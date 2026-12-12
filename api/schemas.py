@@ -33,4 +33,5 @@ class ClosedLoopRequest(BaseModel):
     n_frames: int = Field(60, ge=5, le=200)
     gain: float = Field(0.5, gt=0, le=1)
     seed: int = 7
-    predictive: bool = True
+    controller: str = "integrator"   # open | integrator | lqg_predictive
+    method: str = "svd"              # svd | mmse

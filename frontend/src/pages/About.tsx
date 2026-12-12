@@ -17,12 +17,6 @@ const FALLBACK_CRITERIA = [
 const FALLBACK_ABOUT = {
   challenge: "Bharatiya Antariksh Hackathon 2026 · Challenge #9",
   pitch: "End-to-end Adaptive Optics simulation & reconstruction.",
-  attribution: {
-    upstream: "shwfs-ao-pipeline by Shashank Dev (MIT)",
-    upstream_url: "https://github.com/sciencebanda09/shwfs-ao-pipeline",
-    maintainer: "Aditya Mensinkai",
-    repo_url: "https://github.com/aditya-mensinkai/mini-project",
-  },
 };
 
 export function About() {
@@ -53,21 +47,6 @@ export function About() {
             ))}
           </tbody>
         </table>
-      </Panel>
-
-      <Panel title="Attribution">
-        <p className="text-sm text-slate-300">
-          This project is a fork of{" "}
-          <a className="text-accent-soft hover:underline" href={about.attribution.upstream_url}>
-            {about.attribution.upstream}
-          </a>{" "}
-          by Shashank Dev, released under the MIT License (original copyright retained). Extended and
-          maintained by <b>{about.attribution.maintainer}</b>.
-        </p>
-        <a className="mt-3 inline-block rounded-lg border border-white/15 px-4 py-2 text-sm text-slate-200 hover:bg-white/5"
-          href={about.attribution.repo_url}>
-          View on GitHub →
-        </a>
       </Panel>
     </div>
   );

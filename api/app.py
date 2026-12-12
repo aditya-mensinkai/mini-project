@@ -162,7 +162,8 @@ def create_app() -> FastAPI:
             ov["turbulence"]["r0_m"] = req.r0_m
         if req.wind_speed_ms is not None:
             ov["turbulence"]["layer_wind_speeds_ms"] = [req.wind_speed_ms] * 3
-        return get_engine().closed_loop(ov, req.n_frames, req.gain, req.seed, req.predictive)
+        return get_engine().closed_loop(ov, req.n_frames, req.gain, req.seed,
+                                        controller=req.controller, method=req.method)
 
     @app.get("/api/slodar")
     def slodar():

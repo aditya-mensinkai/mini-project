@@ -64,8 +64,7 @@ export function Overview() {
         <p className="text-sm leading-relaxed text-slate-300">
           Every number on this site is produced by the repository's own Python pipeline — the same
           code that generated <code className="font-mono text-accent-soft">results/</code>. This web
-          layer only drives it: it never re-implements the physics. Forked from{" "}
-          <a className="text-accent-soft hover:underline" href="https://github.com/sciencebanda09/shwfs-ao-pipeline">shwfs-ao-pipeline</a> by Shashank Dev (MIT), extended by Aditya Mensinkai.
+          layer only drives it: it never re-implements the physics.
         </p>
       </Panel>
     </div>

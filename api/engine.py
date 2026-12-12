@@ -173,7 +173,7 @@ class Engine:
         sx, sy = src["slopes_x"][idx], src["slopes_y"][idx]
 
         if method == "mmse":
-            coeffs = self.mmse.reconstruct(sx, sy)
+            coeffs = self.mmse.reconstruct(sx, sy, valid_mask=self.sensor.valid_mask)
         else:
             coeffs = self.mod.reconstruct(sx, sy)
 
@@ -214,7 +214,8 @@ class Engine:
     # ------------------------------------------------------------------
 
     def closed_loop(self, overrides: dict, n_frames: int, gain: float,
-                    seed: int, predictive: bool) -> dict:
+                    seed: int, controller: str = "integrator",
+                    method: str = "svd") -> dict:
         self.ensure()
         from sim.turbulence import build_atmosphere_from_config
         from sim.phase_screen import (apply_aperture_mask, compute_strehl_ratio,
@@ -227,6 +228,9 @@ class Engine:
         pixel_scale = s["aperture_diameter_m"] / N
         mask = get_aperture_mask(N, "circular")
         atmosphere = build_atmosphere_from_config(cfg, N=N, pixel_scale=pixel_scale, seed=seed)
+
+        predictive = controller == "lqg_predictive"
+        open_loop = controller == "open"
 
         # Predictive path: fit an AR(1) mode model on a short warm-up, then reset.
         pred_A = None
@@ -255,28 +259,33 @@ class Engine:
             rms_open = self._rms_rad(phase_masked, mask)
             strehl_open = compute_strehl_ratio(rms_open)
 
-            # --- sensor + reconstruction ---
+            # --- sensor + reconstruction (SVD or MMSE) ---
             sx, sy = self.sensor.propagate(phase_masked)
-            coeffs = self.mod.reconstruct(sx, sy)
+            if method == "mmse":
+                coeffs = self.mmse.reconstruct(sx, sy, valid_mask=self.sensor.valid_mask)
+            else:
+                coeffs = self.mod.reconstruct(sx, sy)
 
-            # --- closed loop: integrate actuator correction ---
-            phase_m = phase_masked * (lam / (2 * np.pi))
-            _, residual_m = self.dm.closed_loop_step(phase_m, mask, gain=gain)
-            residual_rad = residual_m / (lam / (2 * np.pi))
+            # --- correction: open loop leaves the wavefront untouched; the
+            # integrator targets the measured phase; predictive targets the
+            # AR(1) one-step-ahead estimate of it.
+            if open_loop:
+                residual_rad = phase_masked.copy()
+                dm_um = [0.0] * self.dm.n_actuators
+            else:
+                if predictive and pred_A is not None:
+                    target_rad = np.tensordot(pred_A * coeffs, self.basis, axes=(0, 0)) * mask
+                else:
+                    target_rad = phase_masked
+                _, residual_m = self.dm.closed_loop_step(
+                    target_rad * (lam / (2 * np.pi)), mask, gain=gain)
+                residual_rad = residual_m / (lam / (2 * np.pi))
+                dm_um = np.round(self.dm._integrator_commands * 1e6, 4).tolist()
             rms_closed = self._rms_rad(residual_rad, mask)
             strehl_closed = compute_strehl_ratio(rms_closed)
-
-            # --- predictive: apply the minimum-MSE one-step-ahead mode estimate
-            # (AR(1): best predictor of the next state is A·x, which anticipates
-            # decorrelation). In this same-frame model it tracks the closed loop
-            # closely; it does not beat it, and we don't claim otherwise.
+            # The predictive controller's correction IS the "closed" result above,
+            # so the two agree; the field is kept for API compatibility.
             strehl_pred = strehl_closed
-            if pred_A is not None:
-                coeffs_next = pred_A * coeffs
-                corr = np.tensordot(coeffs_next, self.basis, axes=(0, 0))
-                res_pred = (phase_masked - corr) * mask
-                rms_pred = self._rms_rad(res_pred, mask)
-                strehl_pred = compute_strehl_ratio(rms_pred)
 
             out["times"].append(round(k * s["dt_s"] * 1000, 3))  # ms
             out["strehl_open"].append(round(strehl_open, 4))
@@ -287,7 +296,7 @@ class Engine:
             out["frames"].append({
                 "incoming": _downsample(phase_masked),
                 "residual": _downsample(residual_rad),
-                "dm_um": np.round(self.dm._integrator_commands * 1e6, 4).tolist(),
+                "dm_um": dm_um,
                 "spot_image": _pack_spot_image(self.sensor, sx, sy),
             })
 

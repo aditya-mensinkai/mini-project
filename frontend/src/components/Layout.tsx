@@ -62,13 +62,6 @@ export function Layout() {
       <main className={`relative z-10 mx-auto max-w-[1500px] px-4 ${presentation ? "py-4" : "py-6"}`}>
         <Outlet />
       </main>
-
-      {!presentation && (
-        <footer className="relative z-10 border-t border-white/10 px-4 py-6 text-center text-xs text-slate-500">
-          Fork of <a className="text-accent-soft hover:underline" href="https://github.com/sciencebanda09/shwfs-ao-pipeline">shwfs-ao-pipeline</a> by Shashank Dev (MIT) · extended by Aditya Mensinkai ·
-          {" "}<a className="text-accent-soft hover:underline" href="https://github.com/aditya-mensinkai/mini-project">GitHub</a>
-        </footer>
-      )}
     </div>
   );
 }

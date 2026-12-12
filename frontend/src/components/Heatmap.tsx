@@ -8,10 +8,11 @@ interface Props {
   circular?: boolean;    // mask outside the unit circle
   height?: number;
   unit?: string;
+  range?: [number, number];  // fixed colour scale, to compare two maps on one scale
 }
 
 // Canvas heatmap — cheap to redraw every animation frame.
-export function Heatmap({ data, cmap = "viridis", symmetric = false, circular = true, height = 240, unit }: Props) {
+export function Heatmap({ data, cmap = "viridis", symmetric = false, circular = true, height = 240, unit, range }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -21,8 +22,8 @@ export function Heatmap({ data, cmap = "viridis", symmetric = false, circular = 
     const W = 256;
     cv.width = W; cv.height = W;
     const ctx = cv.getContext("2d")!;
-    let [lo, hi] = extent(data);
-    if (symmetric) { const m = Math.max(Math.abs(lo), Math.abs(hi)); lo = -m; hi = m; }
+    let [lo, hi] = range ?? extent(data);
+    if (symmetric && !range) { const m = Math.max(Math.abs(lo), Math.abs(hi)); lo = -m; hi = m; }
     if (hi === lo) hi = lo + 1e-6;
 
     const img = ctx.createImageData(W, W);
@@ -43,7 +44,7 @@ export function Heatmap({ data, cmap = "viridis", symmetric = false, circular = 
       }
     }
     ctx.putImageData(img, 0, 0);
-  }, [data, cmap, symmetric, circular]);
+  }, [data, cmap, symmetric, circular, range]);
 
   return (
     <div className="w-full">

@@ -3,6 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Apply saved theme before first paint to avoid a dark flash in light mode.
+      try { if (localStorage.getItem("ao-theme") === "light") document.documentElement.classList.remove("dark"); } catch (e) {}
+    </script>
     <title>AO Mission Control — SH-WFS Adaptive Optics Pipeline</title>
     <meta name="description" content="End-to-end Adaptive Optics simulation & reconstruction: Shack-Hartmann WFS → centroiding → wavefront reconstruction (SVD / MMSE / CNN) → DM commands → Strehl. BAH2026 Challenge #9." />
     <meta property="og:title" content="AO Mission Control — SH-WFS Adaptive Optics Pipeline" />
