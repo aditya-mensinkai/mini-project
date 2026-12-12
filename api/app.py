@@ -32,6 +32,21 @@ def _read_csv(name: str) -> dict:
             "missing": False}
 
 
+def _finite(x):
+    """Replace non-finite floats (NaN/inf) with None so responses stay JSON-compliant.
+
+    Science-layer results can be legitimately infinite (e.g. tau0 when wind = 0);
+    Starlette rejects NaN/inf, so map them to null at the API boundary.
+    """
+    if isinstance(x, float):
+        return x if np.isfinite(x) else None
+    if isinstance(x, dict):
+        return {k: _finite(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_finite(v) for v in x]
+    return x
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="BAH2026 AO Pipeline API", version="1.0.0")
     app.add_middleware(
@@ -151,7 +166,7 @@ def create_app() -> FastAPI:
     @app.post("/api/estimate")
     def estimate(req: EstimateRequest):
         try:
-            return get_engine().estimate(req.source_id)
+            return _finite(get_engine().estimate(req.source_id))
         except KeyError:
             raise HTTPException(404, "unknown source_id")
 
@@ -167,7 +182,7 @@ def create_app() -> FastAPI:
 
     @app.get("/api/slodar")
     def slodar():
-        return get_engine().slodar({})
+        return _finite(get_engine().slodar({}))
 
     # ------------------------------------------------------------------ real
     @app.post("/api/real/process")

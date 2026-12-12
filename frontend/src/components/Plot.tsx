@@ -18,6 +18,11 @@ export function Plot({ data, layout, config, style }: {
     legend: { orientation: "h", y: 1.12, x: 0 },
     ...layout,
   };
+  // plotly.js 2.35 renders no title when an axis title is given as a bare string;
+  // normalize to { text } so chart axis labels show up.
+  for (const key of ["xaxis", "yaxis"] as const) {
+    if (typeof merged[key]?.title === "string") merged[key] = { ...merged[key], title: { text: merged[key].title } };
+  }
   return (
     <Plotly
       data={data}

@@ -3,20 +3,25 @@ import { Panel } from "../components/Panel";
 import { Plot } from "../components/Plot";
 import { api, type Slodar, type Estimate } from "../lib/api";
 import { demoSlodar, demoEstimate } from "../lib/demo";
+import { useUI } from "../state/ui";
 
 export function Turbulence() {
   const [slodar, setSlodar] = useState<Slodar>(demoSlodar);
   const [est, setEst] = useState<Estimate>(demoEstimate);
+  const { setDemo } = useUI();
 
   useEffect(() => {
-    api.slodar().then(setSlodar).catch(() => {});
     (async () => {
       try {
-        const { source_id } = await api.simulate({ n_frames: 40, seed: 5 });
+        const [sl, { source_id }] = await Promise.all([
+          api.slodar(), api.simulate({ n_frames: 40, seed: 5 }),
+        ]);
         setEst(await api.estimate(source_id));
-      } catch { /* demo */ }
+        setSlodar(sl);
+        setDemo(false);
+      } catch { setDemo(true); }   // keep bundled demo values
     })();
-  }, []);
+  }, [setDemo]);
 
   return (
     <div className="space-y-4">
@@ -24,15 +29,15 @@ export function Turbulence() {
 
       <div className="grid gap-4 md:grid-cols-3">
         <Panel title="Fried parameter r₀">
-          <Gauge value={est.r0_m} min={0} max={1} title="r₀ (m)" color="#22d3ee" />
+          <Gauge value={est.r0_m} min={0} max={1} unit="m" color="#22d3ee" />
           <p className="mt-1 text-xs text-slate-400">Larger r₀ = weaker turbulence = sharper image.</p>
         </Panel>
         <Panel title="Coherence time τ₀">
-          <Gauge value={est.tau0_s * 1000} min={0} max={100} title="τ₀ (ms)" color="#a78bfa" />
+          <Gauge value={est.tau0_s * 1000} min={0} max={100} unit="ms" color="#a78bfa" />
           <p className="mt-1 text-xs text-slate-400">How long the wavefront stays "frozen" — sets the control deadline.</p>
         </Panel>
         <Panel title="Greenwood frequency">
-          <Gauge value={est.greenwood_freq_hz} min={0} max={100} title="f_G (Hz)" color="#f59e0b" />
+          <Gauge value={est.greenwood_freq_hz} min={0} max={100} unit="Hz" color="#f59e0b" />
           <p className="mt-1 text-xs text-slate-400">Control bandwidth needed to keep up with turbulence.</p>
         </Panel>
       </div>
@@ -57,7 +62,7 @@ export function Turbulence() {
         <p className="text-sm text-slate-300">
           The benchmark datasets use a configured <b>r₀ = 0.15 m</b>. The{" "}
           <b className="text-warn-soft">r₀ = 0.534 m</b> quoted in the README comes from a separate
-          synthetic-BMP ingestion run with different turbulence settings — it is an <i>estimated</i>
+          synthetic-BMP ingestion run with different turbulence settings — it is an <i>estimated</i>{" "}
           value, not a contradiction. Both are surfaced here rather than averaged into one number.
         </p>
       </Panel>
@@ -65,15 +70,15 @@ export function Turbulence() {
   );
 }
 
-function Gauge({ value, min, max, title, color }: { value: number; min: number; max: number; title: string; color: string }) {
+function Gauge({ value, min, max, unit, color }: { value: number; min: number; max: number; unit: string; color: string }) {
   return (
     <Plot
       data={[{ type: "indicator", mode: "gauge+number", value,
-        number: { font: { color, size: 26 } },
+        number: { font: { color, size: 26 }, suffix: ` ${unit}` },
         gauge: { axis: { range: [min, max], tickcolor: "#64748b" },
           bar: { color }, bgcolor: "rgba(255,255,255,0.04)",
           borderwidth: 0, steps: [{ range: [min, max], color: "rgba(255,255,255,0.02)" }] } } as any]}
-      layout={{ height: 180, margin: { l: 20, r: 20, t: 10, b: 10 }, title: { text: title, font: { size: 11, color: "#94a3b8" } } }}
+      layout={{ height: 180, margin: { l: 20, r: 20, t: 10, b: 10 } }}
     />
   );
 }

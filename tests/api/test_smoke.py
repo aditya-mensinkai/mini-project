@@ -46,3 +46,14 @@ def test_reconstruct_unknown_source_is_404(client):
     r = client.post("/api/reconstruct",
                     json={"source_id": "nope", "frame_index": 0, "method": "svd"})
     assert r.status_code == 404
+
+
+def test_estimate_is_json_safe(client):
+    # Regression: tau0_direct_s is infinite when the wind estimate is 0, which
+    # Starlette cannot serialise -> the endpoint used to return a 500.
+    sim = client.post("/api/simulate", json={"n_frames": 8, "seed": 5})
+    r = client.post("/api/estimate", json={"source_id": sim.json()["source_id"]})
+    assert r.status_code == 200
+    body = r.json()
+    assert "r0_m" in body
+    assert all(v is None or isinstance(v, (int, float)) for v in body.values())
